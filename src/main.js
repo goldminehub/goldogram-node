@@ -358,8 +358,9 @@ async function startFullNode(opts = {}) {
     mine,
     rewardAddress,
     enableValidator,
+    miningThreads,
   } = opts;
-  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator };
+  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator, miningThreads };
   await stopTrackedNode();
   await killGoldogramOrphans();
   const binaryPath = getBinaryPath('goldogram-core');
@@ -406,6 +407,8 @@ async function startFullNode(opts = {}) {
   }
   if (mine && reward) {
     env.MINING_REWARD_ADDRESS = reward;
+    const threads = Math.max(1, Math.min(16, Math.floor(Number(miningThreads) || 2)));
+    env.GOLDOGRAM_MINING_THREADS = String(threads);
     delete env.API_NODE;
   } else {
     env.API_NODE = DEFAULT_API_NODES.split(',')[0];

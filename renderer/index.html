@@ -250,7 +250,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
         <div class="stat-card">
           <div class="stat-label">Network difficulty</div>
           <div class="stat-value" id="stat-diff">—</div>
-          <div class="stat-sub">Tip bits (GoldPoW)</div>
+          <div class="stat-sub">Compact target (GoldPoW v2)</div>
         </div>
         <div class="stat-card">
           <div class="stat-label">Network Hashrate</div>
@@ -319,7 +319,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
       <div class="node-info">
         <div class="info-card">
           <div class="info-card-title">Blockchain</div>
-          <div class="info-row"><span class="info-key">Algorithm</span><span class="info-val">GoldPoW / Blake3</span></div>
+          <div class="info-row"><span class="info-key">Algorithm</span><span class="info-val">GoldPoW v2 · Argon2id 16 MiB</span></div>
           <div class="info-row"><span class="info-key">Block Time</span><span class="info-val">3 seconds</span></div>
           <div class="info-row"><span class="info-key">Consensus</span><span class="info-val">PoW + BFT</span></div>
           <div class="info-row"><span class="info-key">Signatures</span><span class="info-val">Dilithium5</span></div>
@@ -346,7 +346,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
           <div class="info-card-title">Security</div>
           <div class="info-row"><span class="info-key">Quantum Safe</span><span class="info-val" style="color:#4ade80;">Yes</span></div>
           <div class="info-row"><span class="info-key">Post-Quantum</span><span class="info-val">Dilithium5</span></div>
-          <div class="info-row"><span class="info-key">Hash Function</span><span class="info-val">Blake3</span></div>
+          <div class="info-row"><span class="info-key">Hash Function</span><span class="info-val">Argon2id 16 MiB, t=2</span></div>
           <div class="info-row"><span class="info-key">Encryption</span><span class="info-val">X25519 + AES</span></div>
         </div>
       </div>
@@ -433,7 +433,9 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
           </label>
           <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Reward address (GoGX)</label>
           <input id="miner-address" placeholder="GoXXX..." style="width:100%;background:#080808;border:1px solid #1a1a1a;border-radius:6px;padding:8px 12px;color:#e8e0cc;font-size:12px;font-family:monospace;outline:none;box-sizing:border-box;"/>
-          <div style="font-size:11px;color:#555;margin-top:8px;">Prefills from login. The full node mines on the local sled chain — no goldmine API submit.</div>
+          <label style="font-size:12px;color:#666;display:block;margin-top:12px;margin-bottom:4px;">Mining threads</label>
+          <input id="miner-threads" type="number" min="1" max="16" value="2" style="width:80px;background:#080808;border:1px solid #1a1a1a;border-radius:6px;padding:8px 12px;color:#e8e0cc;font-size:12px;font-family:monospace;outline:none;"/>
+          <div style="font-size:11px;color:#555;margin-top:8px;">Each thread holds one 16 MiB Argon2id buffer. Two threads are about 32 MiB, near 180 H/s on a desktop core pair. The full node mines on the local sled chain.</div>
         </div>
 
         <!-- Miner Stats -->
@@ -582,7 +584,7 @@ function uiText(id, value) {
   if (n) n.textContent = value;
 }
 
-
+function showPanel(name, ev) {
   document.querySelectorAll('.panel').forEach(p => p.classList.remove('active'));
   document.querySelectorAll('.nav-item').forEach(n => n.classList.remove('active'));
   const panel = document.getElementById('panel-' + name);
@@ -743,8 +745,9 @@ async function startNode() {
   const mine = document.getElementById('mine-on-node')?.checked;
   const rewardAddress = document.getElementById('miner-address')?.value.trim();
   const enableValidator = !!(validatorAddress && hasKeystore);
+  const miningThreads = Math.max(1, Math.min(16, Math.floor(Number(document.getElementById('miner-threads')?.value) || 2)));
   const res = await window.node?.start({
-    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator,
+    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator, miningThreads,
   });
   if (res?.error) {
     addLog('Error: ' + res.error, 'error');
