@@ -428,6 +428,21 @@ async function startFullNode(opts = {}) {
       if (/could not acquire lock|os error 33/i.test(line)) {
         emitNodeStopped(1, line);
       }
+      if (/older chain, please update/i.test(line)) {
+        dashLog('[Chain] this version belongs to an older chain, please update');
+        try {
+          const { dialog } = require('electron');
+          if (mainWindow && !mainWindow.__olderChainDialogShown) {
+            mainWindow.__olderChainDialogShown = true;
+            dialog.showMessageBox(mainWindow, {
+              type: 'warning',
+              title: 'Goldogram Node',
+              message: 'This version belongs to an older chain, please update',
+              detail: line.slice(0, 500),
+            });
+          }
+        } catch (_) { /* headless */ }
+      }
     });
   });
   child.stderr.on('data', (data) => {
@@ -435,6 +450,18 @@ async function startFullNode(opts = {}) {
       mainWindow?.webContents.send('node-log', { type: 'stderr', line });
       if (/could not acquire lock|os error 33/i.test(line)) {
         emitNodeStopped(1, line);
+      }
+      if (/older chain, please update/i.test(line)) {
+        dashLog('[Chain] this version belongs to an older chain, please update');
+        try {
+          const { dialog } = require('electron');
+          dialog.showMessageBox(mainWindow, {
+            type: 'warning',
+            title: 'Goldogram Node',
+            message: 'This version belongs to an older chain, please update',
+            detail: line.slice(0, 500),
+          });
+        } catch (_) { /* headless */ }
       }
     });
   });
