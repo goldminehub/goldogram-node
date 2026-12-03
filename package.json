@@ -1,6 +1,6 @@
 {
   "name": "goldogram-node",
-  "version": "1.2.50",
+  "version": "2.1.0",
   "description": "Goldogram Full Node",
   "author": "Goldogram <support@goldminequant.org>",
   "main": "src/main.js",
@@ -17,13 +17,13 @@
   },
   "build": {
     "appId": "org.goldminequant.node",
-    "productName": "Goldogram Node",
+    "productName": "Goldogram Node Relaunch",
     "nsis": {
       "include": "installer.nsh",
       "oneClick": true
     },
     "win": {
-      "artifactName": "Goldogram-Node-Setup-${version}.${ext}",
+      "artifactName": "Goldogram-Node-Relaunch-Setup-${version}.${ext}",
       "target": [
         {
           "target": "nsis",
