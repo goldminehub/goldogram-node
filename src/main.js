@@ -437,6 +437,9 @@ async function startFullNode(opts = {}) {
     gateway: !!gateway,
     gatewayPort: gatewayPort || 18433,
   });
+  if (process.env.GOLDOGRAM_UPNP === '0' || process.env.GOLDOGRAM_NO_UPNP === '1') {
+    args.push('--no-upnp');
+  }
   const reward = rewardAddress && String(rewardAddress).trim();
   console.log('[Node] spawn argv:', binaryPath, args.join(' '));
   mainWindow?.webContents.send('node-log', { type: 'stdout', line: '[Node] spawn argv: ' + args.join(' ') });
@@ -486,7 +489,16 @@ async function startFullNode(opts = {}) {
     data.toString().split('\n').filter(Boolean).forEach(line => {
       mainWindow?.webContents.send('node-log', { type: 'stdout', line });
       appendMainLog(line);
-      if (/Genesis:|listening on|\[P2P\]/i.test(line)) appendMainLog(line);
+      if (/Local store opened/i.test(line) && !child.__genesisLogged) {
+        child.__genesisLogged = true;
+        try {
+          const g = require('./genesis_guard').readDatadirGenesis(binaryPath, resolvedDir);
+          if (g && g.hash) appendMainLog('genesis ' + g.hash);
+          else appendMainLog('genesis unavailable');
+        } catch (e) {
+          appendMainLog('genesis read failed: ' + (e && e.message ? e.message : e));
+        }
+      }
       if (/could not acquire lock|os error 33/i.test(line)) {
         emitNodeStopped(1, line);
       }
