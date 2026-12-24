@@ -337,9 +337,15 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
         </div>
         <div class="info-card">
           <div class="info-card-title">Network</div>
-          <div class="info-row"><span class="info-key">API Port</span><span class="info-val">8080</span></div>
-          <div class="info-row"><span class="info-key">P2P Port</span><span class="info-val">8333</span></div>
-          <div class="info-row"><span class="info-key">Chain ID</span><span class="info-val">GOGX-1</span></div>
+          <div class="info-row"><span class="info-key">Status port</span><span class="info-val" id="net-status-port">8080</span></div>
+          <div class="info-row"><span class="info-key">P2P Port</span><span class="info-val" id="net-p2p-port">18333</span></div>
+          <div class="info-row"><span class="info-key">UPnP / NAT-PMP</span><span class="info-val" id="net-upnp">—</span></div>
+          <div class="info-row"><span class="info-key">Public address</span><span class="info-val" id="net-public">—</span></div>
+          <div class="info-row"><span class="info-key">Inbound peers</span><span class="info-val" id="net-inbound">0</span></div>
+          <div class="info-row"><span class="info-key">Outbound peers</span><span class="info-val" id="net-outbound">0</span></div>
+          <div class="info-row"><span class="info-key">Local height</span><span class="info-val" id="net-height">—</span></div>
+          <div class="info-row"><span class="info-key">Best peer height</span><span class="info-val" id="net-peer-height">—</span></div>
+          <div class="info-row"><span class="info-key">Chain ID</span><span class="info-val">GOG2</span></div>
           <div class="info-row"><span class="info-key">Node Status</span><span id="node-status-badge"><span class="badge badge-red">Stopped</span></span></div>
         </div>
         <div class="info-card">
@@ -362,17 +368,17 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
           </div>
           <div class="form-group">
             <label class="form-label">Data Directory</label>
-            <input class="form-input" id="cfg-datadir" placeholder="~/.goldogram" value=""/>
+            <input class="form-input" id="cfg-datadir" placeholder="~/.goldogram-relaunch" value=""/>
           </div>
         </div>
         <div class="form-row">
           <div class="form-group">
             <label class="form-label">Local status API</label>
-            <input class="form-input" id="cfg-port" value="8080" type="number" disabled title="Fixed loopback status port"/>
+            <input class="form-input" id="cfg-port" value="8080" type="number" disabled title="Loopback status port"/>
           </div>
           <div class="form-group">
             <label class="form-label">P2P listen</label>
-            <input class="form-input" id="cfg-peers" value="8333" disabled title="Fixed P2P port"/>
+            <input class="form-input" id="cfg-peers" value="18333" disabled title="P2P listen port"/>
           </div>
         </div>
         <div class="form-group" style="margin-top:8px;">
@@ -386,9 +392,25 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
           <div id="cfg-update-status" style="font-size:12px;color:#666;margin-top:6px;"></div>
         </div>
         <div class="form-group">
-          <label class="form-label">Bootstrap Peers (one per line)</label>
-          <textarea class="form-input" id="cfg-bootstrap" rows="4" style="resize:vertical;">goldminequant.org:8333
-87.255.81.125:8333</textarea>
+          <label class="form-label">Saved peers and seeds (one host:port per line)</label>
+          <textarea class="form-input" id="cfg-bootstrap" rows="4" style="resize:vertical;" placeholder="No bootstrap peers yet"></textarea>
+          <div class="form-row" style="margin-top:8px;">
+            <div class="form-group">
+              <label class="form-label">Add peer</label>
+              <input class="form-input" id="cfg-add-peer" placeholder="host:18333"/>
+            </div>
+            <div class="form-group" style="display:flex;align-items:flex-end;">
+              <button type="button" class="btn btn-secondary" onclick="addPeerFromUi()">Add peer</button>
+            </div>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#ccc;cursor:pointer;">
+              <input type="checkbox" id="cfg-gateway"/>
+              Serve phones (gateway)
+            </label>
+            <div style="font-size:11px;color:#666;margin-top:6px;">Off by default. When on, the node serves the phone gateway on port 18433. Phones also need that port reachable: a public address or port forward, and a reward or validator address.</div>
+          </div>
+          <div id="genesis-moved-banner" style="display:none;margin-top:8px;padding:10px;border:1px solid #D4AF37;color:#e8e0cc;font-size:12px;"></div>
         </div>
         <div class="form-row">
           <div class="form-group">
@@ -428,7 +450,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
         <div style="background:#0d0d0d;border:1px solid #1a1a1a;border-radius:8px;padding:16px;margin-bottom:16px;">
           <div style="font-size:12px;color:#555;font-weight:600;text-transform:uppercase;letter-spacing:0.5px;margin-bottom:12px;">Configuration</div>
           <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#e8e0cc;margin-bottom:12px;cursor:pointer;">
-            <input type="checkbox" id="mine-on-node" checked style="accent-color:#D4AF37;"/>
+            <input type="checkbox" id="mine-on-node" style="accent-color:#D4AF37;"/>
             Mine on this node
           </label>
           <label style="font-size:12px;color:#666;display:block;margin-bottom:4px;">Reward address (GoGX)</label>
@@ -723,6 +745,38 @@ function updateUptime() {
   el.textContent = 'Uptime: ' + (h ? h + 'h ' : '') + m + 'm ' + sec + 's';
 }
 
+
+async function addPeerFromUi() {
+  const raw = (document.getElementById('cfg-add-peer') || {}).value || '';
+  const res = await window.node?.addPeer(raw);
+  if (!res || !res.ok) {
+    addLog((res && res.error) || 'Could not add peer', 'error');
+    return;
+  }
+  addLog('Added peer ' + res.peer, 'success');
+  const book = await window.node.getPeerBook();
+  const box = document.getElementById('cfg-bootstrap');
+  if (box && book && book.peers) box.value = book.peers.join('\n');
+}
+
+function paintNetworkStatus(d) {
+  if (!d) return;
+  const set = (id, v) => { const n = document.getElementById(id); if (n) n.textContent = v; };
+  set('net-height', d.height != null ? String(d.height) : '—');
+  const best = d.network_height != null ? d.network_height : '—';
+  set('net-peer-height', String(best));
+  set('net-inbound', d.inbound != null ? String(d.inbound) : '0');
+  set('net-outbound', d.outbound != null ? String(d.outbound) : '0');
+  const upnp = d.reachable ? 'mapped' : (d.connectivity || 'not mapped');
+  set('net-upnp', upnp);
+  set('net-public', d.listen || '—');
+  const local = Number(d.height) || 0;
+  const peer = Number(d.network_height) || 0;
+  window.__nodeAtTip = d.sync_state === 'synced' && local > 0 && (peer === 0 || local >= peer);
+  const mineToggle = document.getElementById('mine-on-node');
+  if (mineToggle) mineToggle.disabled = !window.__nodeAtTip;
+}
+
 async function startNode() {
   const url = (ui('cfg-url') || {}).value;
   const datadir = (ui('cfg-datadir') || {}).value;
@@ -742,12 +796,17 @@ async function startNode() {
   } else if (validatorAddress && !hasKeystore) {
     addLog('Address set but no keystore — starting fullnode without --validator (no legacy join)', 'warn');
   }
-  const mine = document.getElementById('mine-on-node')?.checked;
+  let mine = document.getElementById('mine-on-node')?.checked;
   const rewardAddress = document.getElementById('miner-address')?.value.trim();
+  if (mine && !window.__nodeAtTip) {
+    mine = false;
+    addLog('Mining stays off until this node is at the tip.', 'warn');
+  }
+  const gateway = !!document.getElementById('cfg-gateway')?.checked;
   const enableValidator = !!(validatorAddress && hasKeystore);
   const miningThreads = Math.max(1, Math.min(16, Math.floor(Number(document.getElementById('miner-threads')?.value) || 2)));
   const res = await window.node?.start({
-    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator, miningThreads,
+    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort: 18433,
   });
   if (res?.error) {
     addLog('Error: ' + res.error, 'error');
@@ -882,6 +941,7 @@ async function fetchStatusTick() {
   if (!res?.ok) return;
   const d = res.data;
   if (!d) return;
+  paintNetworkStatus(d);
   uiText('stat-height', (d.height || 0).toLocaleString());
   const sub = ui('stat-height-sub');
   if (sub && d.network_height) sub.textContent = 'Network: ' + Number(d.network_height).toLocaleString();
@@ -1285,9 +1345,9 @@ function resetConfig() {
   const setVal = function (id, v) { const n = ui(id); if (n) n.value = v; };
   setVal('cfg-url', 'https://goldminequant.org');
   setVal('cfg-port', '8080');
-  setVal('cfg-peers', '8333');
+  setVal('cfg-peers', '18333');
   setVal('cfg-datadir', '');
-  setVal('cfg-bootstrap', 'goldminequant.org:8333\n87.255.81.125:8333');
+  setVal('cfg-bootstrap', '');
   setVal('cfg-validator', '');
   setVal('cfg-stake', '10000');
   const auto = document.getElementById('cfg-auto-update');
@@ -2114,8 +2174,8 @@ window.addEventListener('DOMContentLoaded', () => {
   if (mineToggle) {
     const stored = localStorage.getItem('gog_mine_on_node');
     if (stored === null) {
-      mineToggle.checked = true;
-      try { localStorage.setItem('gog_mine_on_node', '1'); } catch (_) {}
+      mineToggle.checked = false;
+      try { localStorage.setItem('gog_mine_on_node', '0'); } catch (_) {}
     } else {
       mineToggle.checked = stored === '1' || stored === 'true';
     }
@@ -2128,6 +2188,33 @@ window.addEventListener('DOMContentLoaded', () => {
   wirePasswordEyes();
   refreshDiskStats(true);
   refreshUpdateStatus();
+  if (window.node && window.node.getNodeDefaults) {
+    window.node.getNodeDefaults().then((d) => {
+      if (!d) return;
+      const p2p = document.getElementById('net-p2p-port');
+      const cfgp = document.getElementById('cfg-peers');
+      const stp = document.getElementById('net-status-port');
+      const cfgport = document.getElementById('cfg-port');
+      if (p2p) p2p.textContent = String(d.p2pPort);
+      if (cfgp) cfgp.value = String(d.p2pPort);
+      if (stp) stp.textContent = String(d.statusPort);
+      if (cfgport) cfgport.value = String(d.statusPort);
+    }).catch(() => {});
+  }
+  if (window.node && window.node.getPeerBook) {
+    window.node.getPeerBook().then((book) => {
+      const box = document.getElementById('cfg-bootstrap');
+      if (box && book && book.peers && book.peers.length) box.value = book.peers.join('\n');
+    }).catch(() => {});
+  }
+  if (window.node && window.node.onGenesisMoved) {
+    window.node.onGenesisMoved((info) => {
+      const el = document.getElementById('genesis-moved-banner');
+      if (!el || !info) return;
+      el.style.display = 'block';
+      el.textContent = 'Chain data from another genesis was moved to ' + info.to + '. Nothing was deleted. A new directory was started.';
+    });
+  }
   const auto = document.getElementById('cfg-auto-update');
   if (auto) {
     auto.addEventListener('change', () => {

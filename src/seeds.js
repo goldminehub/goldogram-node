@@ -36,18 +36,27 @@ function parseSeedText(text) {
 }
 
 /**
- * The node app and the binary read the same file.
- * `SEED_FILE` wins. Otherwise `config/seeds.txt` under `appRoot`.
+ * Seeds file, replaceable without a rebuild.
+ * `SEED_FILE` wins. Otherwise `seeds.txt` next to the app resources, then
+ * `config/seeds.txt` under `appRoot`.
  */
 function readSeedList(appRoot, env) {
   const e = env || process.env;
   const explicit = e.SEED_FILE && String(e.SEED_FILE).trim();
-  const file = explicit || path.join(appRoot || process.cwd(), 'config', 'seeds.txt');
+  const candidates = [];
+  if (explicit) candidates.push(explicit);
+  if (appRoot) {
+    candidates.push(path.join(appRoot, 'seeds.txt'));
+    candidates.push(path.join(appRoot, 'config', 'seeds.txt'));
+  }
   let text = '';
-  try {
-    text = fs.readFileSync(file, 'utf8');
-  } catch (_) {
-    text = '';
+  for (const file of candidates) {
+    try {
+      text = fs.readFileSync(file, 'utf8');
+      break;
+    } catch (_) {
+      /* try the next candidate */
+    }
   }
   return parseSeedText(text).join(',');
 }

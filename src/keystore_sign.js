@@ -64,7 +64,7 @@ function resolveReceiverAddressSync(apiBase, address) {
 }
 
 function defaultKeystorePath(datadir) {
-  const base = expandHome(datadir || path.join(os.homedir(), '.goldogram'));
+  const base = expandHome(datadir || path.join(os.homedir(), '.goldogram-relaunch'));
   return path.join(base, 'keystore.json');
 }
 

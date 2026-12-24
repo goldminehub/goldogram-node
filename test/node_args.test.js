@@ -73,3 +73,21 @@ test('node and miner launch env forces the QA mint listener off', () => {
   assert.equal(env.MINER_ADDRESS, 'GoX');
   assert.equal(coreLaunchEnv({}, {}).GOLDOGRAM_MINT_TEST_JWT, '0');
 });
+
+test('gateway switch adds --gateway and its port only with a claim address', () => {
+  const off = buildNodeArgs({ datadir: '/data', gateway: false, rewardAddress: 'GoReward' });
+  assert.ok(!off.includes('--gateway'));
+  const on = buildNodeArgs({
+    datadir: '/data',
+    gateway: true,
+    gatewayPort: 18433,
+    rewardAddress: 'GoReward',
+  });
+  assert.ok(on.includes('--gateway'));
+  assert.equal(on[on.indexOf('--gateway-port') + 1], '18433');
+});
+
+test('p2p port is passed as --port', () => {
+  const args = buildNodeArgs({ datadir: '/data', p2pPort: 18444 });
+  assert.equal(args[args.indexOf('--port') + 1], '18444');
+});

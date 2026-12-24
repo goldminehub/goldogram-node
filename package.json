@@ -1,12 +1,12 @@
 {
-  "name": "goldogram-node",
-  "version": "2.1.0",
-  "description": "Goldogram Full Node",
+  "name": "goldogram-node-relaunch",
+  "version": "2.1.1",
+  "description": "Goldogram Node Relaunch",
   "author": "Goldogram <support@goldminequant.org>",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/node_args.test.js test/process_kill.test.js test/mining_format.test.js test/setup_login.test.js test/keystore_sign.test.js test/dash_status.test.js test/auto_update.test.js test/disk_stats.test.js test/renderer_syntax.test.js test/alias_resolve_sign.test.js test/gog_address.test.js test/preload_sandbox.test.js",
+    "test": "node --test test/node_args.test.js test/process_kill.test.js test/mining_format.test.js test/setup_login.test.js test/keystore_sign.test.js test/dash_status.test.js test/auto_update.test.js test/disk_stats.test.js test/renderer_syntax.test.js test/alias_resolve_sign.test.js test/gog_address.test.js test/preload_sandbox.test.js test/seeds.test.js test/asar_resolve.test.js test/genesis_guard.test.js test/peer_book.test.js",
     "build:win": "electron-builder --win --x64",
     "build:mac": "electron-builder --mac --arm64",
     "build:linux": "electron-builder --linux --x64",
@@ -16,14 +16,18 @@
     "test:all": "npm test && npm run test:login-smoke"
   },
   "build": {
-    "appId": "org.goldminequant.node",
+    "appId": "org.goldminequant.node.relaunch",
     "productName": "Goldogram Node Relaunch",
     "nsis": {
       "include": "installer.nsh",
-      "oneClick": true
+      "oneClick": true,
+      "perMachine": true,
+      "allowElevation": true,
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "Goldogram-Node-Setup-${version}.${ext}"
     },
     "win": {
-      "artifactName": "Goldogram-Node-Relaunch-Setup-${version}.${ext}",
+      "artifactName": "Goldogram-Node-Setup-${version}.${ext}",
       "target": [
         {
           "target": "nsis",
@@ -37,6 +41,10 @@
         {
           "from": "bin/win/goldogram-core.exe",
           "to": "goldogram-core.exe"
+        },
+        {
+          "from": "config/seeds.txt",
+          "to": "seeds.txt"
         }
       ]
     },
@@ -79,7 +87,7 @@
       "src/**/*",
       "renderer/**/*",
       "assets/**/*",
-      "node_modules/**/*"
+      "config/**/*"
     ],
     "publish": {
       "provider": "github",
@@ -92,7 +100,15 @@
     "electron-builder": "^26.0.0"
   },
   "dependencies": {
+    "@noble/hashes": "^1.8.0",
+    "builder-util-runtime": "^9.7.0",
     "electron-updater": "^6.8.9",
-    "@noble/hashes": "^1.8.0"
+    "fs-extra": "^10.1.0",
+    "js-yaml": "^4.3.3",
+    "lazy-val": "^1.0.5",
+    "lodash.escaperegexp": "^4.1.2",
+    "lodash.isequal": "^4.5.0",
+    "semver": "^7.8.6",
+    "tiny-typed-emitter": "^2.1.0"
   }
 }

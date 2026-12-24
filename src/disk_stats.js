@@ -6,7 +6,7 @@ const os = require('os');
 
 function expandHome(p) {
   const s = String(p || '').trim();
-  if (!s || s === '~') return path.join(os.homedir(), '.goldogram');
+  if (!s || s === '~') return path.join(os.homedir(), '.goldogram-relaunch');
   if (s.startsWith('~/') || s.startsWith('~\\')) {
     return path.join(os.homedir(), s.slice(2));
   }
@@ -16,7 +16,7 @@ function expandHome(p) {
 function defaultDatadir(configured) {
   const c = String(configured || '').trim();
   if (c) return expandHome(c);
-  return path.join(os.homedir(), '.goldogram');
+  return path.join(os.homedir(), '.goldogram-relaunch');
 }
 
 function dirSizeBytes(root) {

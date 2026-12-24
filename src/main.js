@@ -32,6 +32,8 @@ const { collectDiskStats, wipeBlocksDir, defaultDatadir } = require('./disk_stat
 const { appendMainLog } = require('./main_log');
 const gogAddress = require('./gog_address');
 const { readSeedList } = require('./seeds');
+const { moveAsideIfForeignGenesis, LIVE_GENESIS } = require('./genesis_guard');
+const { readBook, addPeer, mergePeers } = require('./peer_book');
 
 const SMOKE = process.argv.includes('--smoke') || process.env.GOLDOGRAM_SMOKE === '1';
 if (SMOKE) {
@@ -56,10 +58,39 @@ let smokeFinished = false;
 // Seeds come from config/seeds.txt (same file the binary reads). No built-in
 // list that names one machine twice. Port 18333 when a line omits it.
 function defaultSeedList() {
-  return readSeedList(path.join(__dirname, '..'), process.env);
+  return readSeedList(seedsRoot(), process.env);
+}
+
+function collectedSeeds(extra) {
+  const bundled = defaultSeedList().split(',').map((s) => s.trim()).filter(Boolean);
+  const book = readBook(app.getPath('userData'));
+  const more = extra ? String(extra).split(/[\n,]+/).map((s) => s.trim()).filter(Boolean) : [];
+  return mergePeers(bundled, book, more).join(',');
 }
 // HTTP is optional. Nothing is baked in as the chain to follow.
 const DEFAULT_API_NODES = '';
+const LIVE_P2P_PORT = 18333;
+
+function statusPort() {
+  const raw = process.env.GOLDOGRAM_STATUS_PORT && String(process.env.GOLDOGRAM_STATUS_PORT).trim();
+  const n = raw ? Number(raw) : 8080;
+  return Number.isInteger(n) && n > 0 ? n : 8080;
+}
+
+function p2pPort() {
+  const raw = process.env.GOLDOGRAM_P2P_PORT && String(process.env.GOLDOGRAM_P2P_PORT).trim();
+  const n = raw ? Number(raw) : LIVE_P2P_PORT;
+  return Number.isInteger(n) && n > 0 ? n : LIVE_P2P_PORT;
+}
+
+function statusUrl() {
+  return 'http://127.0.0.1:' + statusPort() + '/api/status';
+}
+
+function seedsRoot() {
+  if (app.isPackaged) return process.resourcesPath;
+  return path.join(__dirname, '..');
+}
 
 function getBinaryPath(name) {
   const isWin = process.platform === 'win32';
@@ -234,7 +265,7 @@ async function waitForQuietMineWindow(deadlineMs) {
   while (Date.now() < deadline) {
     if (!nodeProcess || !nodeProcess.pid) return;
     try {
-      const res = await fetch('http://localhost:8080/api/status');
+      const res = await fetch(statusUrl());
       const data = await res.json();
       const mining = data && data.mining ? data.mining : {};
       const state = String(mining.state || '');
@@ -312,6 +343,8 @@ ipcMain.handle('tools:offline-keygen-hash', async () => {
 });
 
 app.whenReady().then(async () => {
+  appendMainLog('main process started');
+  appendMainLog('expected genesis ' + LIVE_GENESIS);
   if (SMOKE) {
     setTimeout(() => {
       if (!smokeFinished) {
@@ -324,6 +357,13 @@ app.whenReady().then(async () => {
   }
   await killGoldogramOrphans();
   createWindow();
+  if (process.env.GOLDOGRAM_NO_AUTOSTART !== '1') {
+    setTimeout(() => {
+      startFullNode({ datadir: '', seeds: '', mine: false }).catch((e) => {
+        appendMainLog('auto-start failed: ' + (e && e.message ? e.message : e));
+      });
+    }, 1500);
+  }
   updateController = createAutoUpdateController({
     autoUpdater,
     userData: () => app.getPath('userData'),
@@ -359,24 +399,43 @@ async function startFullNode(opts = {}) {
     rewardAddress,
     enableValidator,
     miningThreads,
+    gateway,
+    gatewayPort,
   } = opts;
-  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator, miningThreads };
+  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort };
   await stopTrackedNode();
   await killGoldogramOrphans();
   const binaryPath = getBinaryPath('goldogram-core');
-  const ksPath = defaultKeystorePath(datadir);
+  const resolvedDir = defaultDatadir(datadir);
+  const aside = moveAsideIfForeignGenesis({ binaryPath, datadir: resolvedDir, env: process.env });
+  if (aside.error) {
+    const error = 'Could not read chain data: ' + aside.error;
+    dashLog(error);
+    return { error };
+  }
+  if (aside.moved) {
+    const msg = 'This data directory belongs to another chain (genesis ' + aside.found + '). It was moved to ' + aside.to + '. A new directory was started. Nothing was deleted.';
+    dashLog(msg);
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.webContents.send('genesis-moved', aside);
+    }
+  }
+  const ksPath = defaultKeystorePath(resolvedDir);
   const ksAddrs = listKeystoreAddresses(ksPath);
   const hasKeystore = ksAddrs.length > 0;
   const vAddr = (validatorAddress && String(validatorAddress).trim())
     || (ksAddrs[0] ? String(ksAddrs[0]) : '')
     || '';
   const args = buildNodeArgs({
-    datadir,
+    datadir: resolvedDir,
     validatorAddress: vAddr,
     mine,
     rewardAddress,
     enableValidator: !!enableValidator || !!vAddr,
     hasKeystore,
+    p2pPort: p2pPort(),
+    gateway: !!gateway,
+    gatewayPort: gatewayPort || 18433,
   });
   const reward = rewardAddress && String(rewardAddress).trim();
   console.log('[Node] spawn argv:', binaryPath, args.join(' '));
@@ -387,15 +446,14 @@ async function startFullNode(opts = {}) {
       line: `[Validator] keystore loaded (${ksPath})`,
     });
   }
-  const seedList = seeds && String(seeds).trim()
-    ? String(seeds).split(/[\n,]+/).map((s) => s.trim()).filter(Boolean).join(',')
-    : defaultSeedList();
+  const seedList = collectedSeeds(seeds);
   const env = {
     ...process.env,
     ...appVersionEnv(app.getVersion()),
     SEED_NODES: seedList,
     API_NODES: DEFAULT_API_NODES,
-    ...(datadir ? { GOLDOGRAM_DATADIR: datadir } : {}),
+    GOLDOGRAM_DATADIR: resolvedDir,
+    GOLDOGRAM_STATUS_PORT: String(statusPort()),
     VALIDATOR_KEYSTORE_PATH: ksPath,
   };
   if (unlockedKeystore && unlockedKeystore.password) {
@@ -416,6 +474,8 @@ async function startFullNode(opts = {}) {
   let child;
   try {
     child = spawn(binaryPath, args, { env: coreLaunchEnv(env) });
+    appendMainLog('goldogram-core.exe started pid=' + child.pid + ' path=' + binaryPath);
+    appendMainLog('[Node] spawn argv: ' + args.join(' '));
   } catch (e) {
     const error = 'spawn failed: ' + (e && e.message ? e.message : String(e));
     emitNodeStopped(1, error);
@@ -425,6 +485,8 @@ async function startFullNode(opts = {}) {
   child.stdout.on('data', (data) => {
     data.toString().split('\n').filter(Boolean).forEach(line => {
       mainWindow?.webContents.send('node-log', { type: 'stdout', line });
+      appendMainLog(line);
+      if (/Genesis:|listening on|\[P2P\]/i.test(line)) appendMainLog(line);
       if (/could not acquire lock|os error 33/i.test(line)) {
         emitNodeStopped(1, line);
       }
@@ -488,6 +550,24 @@ async function restartNodeAfterKeystoreUnlock() {
 }
 
 ipcMain.handle('start-node', async (_event, opts) => startFullNode(opts || {}));
+ipcMain.handle('add-peer', async (_event, { peer } = {}) => {
+  const added = addPeer(app.getPath('userData'), peer);
+  if (!added.ok) return added;
+  dashLog('Added peer ' + added.peer);
+  if (lastNodeStartOpts) {
+    const restarted = await startFullNode(lastNodeStartOpts);
+    return { ...added, restarted: !restarted.error, error: restarted.error };
+  }
+  return added;
+});
+ipcMain.handle('get-peer-book', () => ({ ok: true, peers: readBook(app.getPath('userData')) }));
+ipcMain.handle('get-node-defaults', () => ({
+  p2pPort: p2pPort(),
+  statusPort: statusPort(),
+  genesis: LIVE_GENESIS,
+  datadir: defaultDatadir(''),
+}));
+
 
 ipcMain.handle('stop-node', async () => {
   await stopTrackedNode();
@@ -557,7 +637,7 @@ ipcMain.handle('get-status', async () => {
   const running = !!(nodeProcess && nodeProcess.pid);
   if (!running) return { ok: false, running: false };
   try {
-    const res = await fetch('http://localhost:8080/api/status');
+    const res = await fetch(statusUrl());
     const data = await res.json();
     return { ok: true, running: true, data };
   } catch {
