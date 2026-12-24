@@ -87,6 +87,14 @@
     ${If} $R1 != ""
       ExecWait '"$R1" /S /KEEP_APP_DATA _?=$R9'
     ${EndIf}
+    ; If the 2.1.0 uninstaller left the relaunch exe behind, remove only that
+    ; old install directory. The FileExists check above already required
+    ; Goldogram Node Relaunch.exe, so the unrelated Goldogram Node 1.2.x app stays.
+    ${If} ${FileExists} "$R9\Goldogram Node Relaunch.exe"
+      RMDir /r "$R9"
+      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\7324ea8a-d7c5-5864-b1ff-a06a08bf711e"
+      DeleteRegKey HKCU "Software\7324ea8a-d7c5-5864-b1ff-a06a08bf711e"
+    ${EndIf}
   ${EndIf}
 !macroend
 
