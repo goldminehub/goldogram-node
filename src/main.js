@@ -357,9 +357,14 @@ app.whenReady().then(async () => {
   }
   await killGoldogramOrphans();
   createWindow();
+  const addPeerArg = process.argv.find((a) => a.startsWith('--add-peer='));
   if (process.env.GOLDOGRAM_NO_AUTOSTART !== '1') {
     setTimeout(() => {
-      startFullNode({ datadir: '', seeds: '', mine: false }).catch((e) => {
+      const start = () => startFullNode({ datadir: '', seeds: '', mine: false });
+      const run = addPeerArg
+        ? Promise.resolve(addPeer(app.getPath('userData'), addPeerArg.slice('--add-peer='.length))).then(start)
+        : start();
+      Promise.resolve(run).catch((e) => {
         appendMainLog('auto-start failed: ' + (e && e.message ? e.message : e));
       });
     }, 1500);
@@ -492,20 +497,9 @@ async function startFullNode(opts = {}) {
     data.toString().split('\n').filter(Boolean).forEach(line => {
       mainWindow?.webContents.send('node-log', { type: 'stdout', line });
       appendMainLog(line);
-      if (/Local store opened/i.test(line) && !child.__genesisLogged) {
+      if (/\[FullNode\] genesis /i.test(line) && !child.__genesisLogged) {
         child.__genesisLogged = true;
-        const tryRead = (left) => {
-          try {
-            const g = require('./genesis_guard').readDatadirGenesis(binaryPath, resolvedDir);
-            if (g && g.hash) {
-              appendMainLog('genesis ' + g.hash);
-              return;
-            }
-          } catch (_) {}
-          if (left <= 0) appendMainLog('genesis unavailable');
-          else setTimeout(() => tryRead(left - 1), 400);
-        };
-        tryRead(8);
+        appendMainLog(line.trim());
       }
       if (/could not acquire lock|os error 33/i.test(line)) {
         emitNodeStopped(1, line);
