@@ -1,8 +1,8 @@
 ; Goldogram Node Relaunch — unique install identity.
 ; Firewall: TCP 18333 (P2P) and UDP 8334 (LAN discovery).
 
-; tasklist output is scanned here. Do not pipe through find: Windows find
-; and some find.exe builds reject /I, and a failed pipe looks like "not running".
+; Scan tasklist CSV. Do not use tasklist /FI or find /I: some tasklist builds
+; truncate long image names, and a failed find pipe looks like "not running".
 !macro haystackHasNeedle hay needle outVar
   StrCpy ${outVar} 0
   StrLen $R5 "${needle}"
@@ -22,27 +22,36 @@
 !macroend
 
 !macro closeRelaunchProcesses
-  nsExec::ExecToLog 'taskkill /IM "Goldogram Node Relaunch.exe" /T'
-  nsExec::ExecToLog 'taskkill /IM "goldogram-core.exe" /T'
+  ; /F closes the window when a plain taskkill /IM reports the process missing
+  ; while it is still open. /T also stops goldogram-core.exe.
+  nsExec::ExecToLog 'taskkill /F /IM "Goldogram Node Relaunch.exe" /T'
+  nsExec::ExecToLog 'taskkill /F /IM "goldogram-core.exe" /T'
   Sleep 800
 !macroend
 
 !macro relaunchStillRunning outVar
   StrCpy ${outVar} 0
-  nsExec::ExecToStack 'tasklist /NH /FI "IMAGENAME eq Goldogram Node Relaunch.exe"'
-  Pop $0
-  Pop $1
-  !insertmacro haystackHasNeedle $1 "Goldogram Node Relaunch.exe" $R2
-  ${If} $R2 == 1
-    StrCpy ${outVar} 1
+  nsExec::ExecToLog 'cmd /C tasklist /FO CSV /NH > "$TEMP\goldogram-relaunch-tasklist.csv"'
+  ClearErrors
+  FileOpen $R0 "$TEMP\goldogram-relaunch-tasklist.csv" r
+  ${IfNot} ${Errors}
+    ${Do}
+      FileRead $R0 $1
+      ${If} ${Errors}
+        ${Break}
+      ${EndIf}
+      !insertmacro haystackHasNeedle $1 "Goldogram Node Relaunch.exe" $R2
+      ${If} $R2 == 1
+        StrCpy ${outVar} 1
+      ${EndIf}
+      !insertmacro haystackHasNeedle $1 "goldogram-core.exe" $R2
+      ${If} $R2 == 1
+        StrCpy ${outVar} 1
+      ${EndIf}
+    ${Loop}
+    FileClose $R0
   ${EndIf}
-  nsExec::ExecToStack 'tasklist /NH /FI "IMAGENAME eq goldogram-core.exe"'
-  Pop $0
-  Pop $1
-  !insertmacro haystackHasNeedle $1 "goldogram-core.exe" $R2
-  ${If} $R2 == 1
-    StrCpy ${outVar} 1
-  ${EndIf}
+  Delete "$TEMP\goldogram-relaunch-tasklist.csv"
 !macroend
 
 ; Replaces the default electron-builder check. Never claim the app cannot be
