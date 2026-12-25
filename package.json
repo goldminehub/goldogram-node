@@ -1,12 +1,12 @@
 {
   "name": "goldogram-node-relaunch",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "Goldogram Node Relaunch",
   "author": "Goldogram <support@goldminequant.org>",
   "main": "src/main.js",
   "scripts": {
     "start": "electron .",
-    "test": "node --test test/node_args.test.js test/process_kill.test.js test/mining_format.test.js test/setup_login.test.js test/keystore_sign.test.js test/dash_status.test.js test/auto_update.test.js test/disk_stats.test.js test/renderer_syntax.test.js test/alias_resolve_sign.test.js test/gog_address.test.js test/preload_sandbox.test.js test/seeds.test.js test/asar_resolve.test.js test/genesis_guard.test.js test/peer_book.test.js",
+    "test": "node --test test/node_args.test.js test/process_kill.test.js test/mining_format.test.js test/setup_login.test.js test/keystore_sign.test.js test/dash_status.test.js test/auto_update.test.js test/disk_stats.test.js test/renderer_syntax.test.js test/alias_resolve_sign.test.js test/gog_address.test.js test/preload_sandbox.test.js test/seeds.test.js test/asar_resolve.test.js test/genesis_guard.test.js test/peer_book.test.js test/firewall.test.js",
     "build:win": "electron-builder --win --x64",
     "build:mac": "electron-builder --mac --arm64",
     "build:linux": "electron-builder --linux --x64",

@@ -34,6 +34,7 @@ const gogAddress = require('./gog_address');
 const { readSeedList } = require('./seeds');
 const { moveAsideIfForeignGenesis, LIVE_GENESIS } = require('./genesis_guard');
 const { readBook, addPeer, mergePeers } = require('./peer_book');
+const { syncFirewall } = require('./firewall');
 
 const SMOKE = process.argv.includes('--smoke') || process.env.GOLDOGRAM_SMOKE === '1';
 if (SMOKE) {
@@ -431,6 +432,12 @@ async function startFullNode(opts = {}) {
   const vAddr = (validatorAddress && String(validatorAddress).trim())
     || (ksAddrs[0] ? String(ksAddrs[0]) : '')
     || '';
+  const fw = syncFirewall({
+    p2pPort: p2pPort(),
+    gateway: !!gateway,
+    gatewayPort: gatewayPort || 18433,
+  });
+  dashLog('[Firewall] P2P TCP ' + fw.p2pPort + (fw.gateway ? ('; gateway TCP ' + fw.gatewayPort) : '; gateway off'));
   const args = buildNodeArgs({
     datadir: resolvedDir,
     validatorAddress: vAddr,

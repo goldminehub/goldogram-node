@@ -1,5 +1,6 @@
 ; Goldogram Node Relaunch — unique install identity.
-; Firewall: TCP 18333 (P2P) and UDP 8334 (LAN discovery).
+; Firewall: TCP 18333 (real P2P listen port) and UDP 8334 (LAN discovery).
+; Gateway TCP 18433 is opened by the app only when Serve phones is on.
 
 ; Scan tasklist CSV. Do not use tasklist /FI or find /I: some tasklist builds
 ; truncate long image names, and a failed find pipe looks like "not running".
@@ -108,4 +109,5 @@
 !macro customUnInstall
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Goldogram Relaunch P2P 18333"'
   nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Goldogram Relaunch LAN 8334"'
+  nsExec::ExecToLog 'netsh advfirewall firewall delete rule name="Goldogram Relaunch Gateway 18433"'
 !macroend
