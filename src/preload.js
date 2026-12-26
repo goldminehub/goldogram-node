@@ -21,6 +21,8 @@ contextBridge.exposeInMainWorld('node', {
   getDiskStats: (opts) => invokeLogged('get-disk-stats', opts || {}),
   resyncFromCheckpoint: (opts) => invokeLogged('resync-from-checkpoint', opts || {}),
   addPeer: (peer) => invokeLogged('add-peer', { peer }),
+  setMining: (enabled) => invokeLogged('set-mining', { enabled }),
+  setKeepAwake: (on) => invokeLogged('set-keep-awake', { on }),
   getPeerBook: () => invokeLogged('get-peer-book'),
   getNodeDefaults: () => invokeLogged('get-node-defaults'),
   onGenesisMoved: (cb) => ipcRenderer.on('genesis-moved', (_, msg) => cb(msg)),

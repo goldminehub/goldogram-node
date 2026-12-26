@@ -89,11 +89,7 @@
       "assets/**/*",
       "config/**/*"
     ],
-    "publish": {
-      "provider": "github",
-      "owner": "goldminehub",
-      "repo": "goldogram-node"
-    }
+    "publish": null
   },
   "devDependencies": {
     "electron": "^35.0.0",

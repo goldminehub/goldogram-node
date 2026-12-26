@@ -22,12 +22,12 @@ function prefsPath(userData) {
 }
 
 function loadPrefs(userData) {
-  const defaults = { automatic: true, lastCheckedAt: 0, lastVersion: '' };
+  const defaults = { automatic: false, lastCheckedAt: 0, lastVersion: '' };
   try {
     const raw = fs.readFileSync(prefsPath(userData), 'utf8');
     const j = JSON.parse(raw);
     return {
-      automatic: j.automatic !== false,
+      automatic: j.automatic === true,
       lastCheckedAt: Number(j.lastCheckedAt) || 0,
       lastVersion: String(j.lastVersion || ''),
     };
@@ -102,6 +102,12 @@ function createAutoUpdateController(opts) {
       log(`[Update] skip check (${reason}) — automatic updates off`);
       return { ok: true, skipped: true };
     }
+    // This app has no published update feed of its own. The GitHub feed
+    // goldminehub/goldogram-node is a different product (it reported v1.2.50).
+    log('[Update] no Goldogram Node Relaunch feed is configured — not checking another product');
+    state.checking = false;
+    emit();
+    return { ok: true, skipped: true, reason: 'no_own_feed' };
     if (state.checking || state.downloading || state.installing) {
       return { ok: true, busy: true };
     }

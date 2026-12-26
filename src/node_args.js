@@ -2,8 +2,11 @@
 
 /**
  * Exact argv passed to goldogram-core for the desktop full node.
- * Always --fullnode first. --mine only with --reward-address.
- * `--validator` is only added when a keystore exists on disk.
+ * Always --fullnode first. --mine only when mining is requested.
+ * --reward-address is passed whenever a reward address is set, so mining
+ * and the phone gateway can be switched without inventing a second identity.
+ * `--validator` is only added when the owner typed a validator address
+ * and a keystore exists on disk.
  * `--gateway` is off unless the owner turns the switch on.
  */
 function buildNodeArgs({
@@ -16,6 +19,7 @@ function buildNodeArgs({
   p2pPort,
   gateway,
   gatewayPort,
+  p2pPublicAddress,
 } = {}) {
   const args = ['--fullnode'];
   if (datadir) args.push('--datadir', String(datadir));
@@ -25,20 +29,20 @@ function buildNodeArgs({
   }
   const vAddr = validatorAddress && String(validatorAddress).trim();
   const ksOk = !!hasKeystore;
-  if (ksOk && (enableValidator || vAddr)) {
+  if (ksOk && enableValidator && vAddr) {
     args.push('--validator');
-    if (vAddr) args.push('--validator-address', vAddr);
+    args.push('--validator-address', vAddr);
   }
   const reward = rewardAddress && String(rewardAddress).trim();
+  if (reward) {
+    args.push('--reward-address', reward);
+  }
   if (mine && reward) {
-    args.push('--mine', '--reward-address', reward);
+    args.push('--mine');
   }
   if (gateway) {
     const claim = reward || vAddr;
     if (claim) {
-      if (!args.includes('--reward-address') && reward) {
-        args.push('--reward-address', reward);
-      }
       if (!args.includes('--validator-address') && vAddr && !reward) {
         args.push('--validator-address', vAddr);
       }
@@ -49,6 +53,8 @@ function buildNodeArgs({
       }
     }
   }
+  const pub = p2pPublicAddress && String(p2pPublicAddress).trim();
+  if (pub) args.push('--p2p-public-address', pub);
   return args;
 }
 
@@ -61,6 +67,7 @@ function appVersionEnv(version) {
 function coreLaunchEnv(base, extras) {
   const env = Object.assign({}, base || {}, extras || {});
   env.GOLDOGRAM_MINT_TEST_JWT = '0';
+  delete env.GOLDOGRAM_ALLOW_SOLO_MINING;
   return env;
 }
 

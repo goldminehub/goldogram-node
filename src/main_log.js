@@ -26,7 +26,7 @@ function appendMainLog(line) {
     return;
   }
   try {
-    fs.appendFileSync(p, row);
+    fs.appendFileSync(p, row, { encoding: 'utf8' });
   } catch (_) {
     console.log(row.trimEnd());
   }

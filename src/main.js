@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, powerSaveBlocker } = require('electron');
 const { autoUpdater } = require('electron-updater');
 const { spawn, spawnSync } = require('child_process');
 const path = require('path');
@@ -46,6 +46,10 @@ if (SMOKE) {
 let mainWindow;
 let nodeProcess = null;
 let minerProcess = null;
+let lastCoreError = '';
+let intentionalStop = false;
+let sleepBlockerId = null;
+let keepAwake = true;
 const pendingDashLogs = [];
 /** @type {{ path: string, password: string, unlockedAt: number } | null} */
 let unlockedKeystore = null;
@@ -86,6 +90,36 @@ function p2pPort() {
 
 function statusUrl() {
   return 'http://127.0.0.1:' + statusPort() + '/api/status';
+}
+
+function statusOrigin() {
+  return 'http://127.0.0.1:' + statusPort();
+}
+
+async function postStatus(path, body) {
+  const res = await fetch(statusOrigin() + path, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body || {}),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    return { ok: false, error: data.error || ('HTTP ' + res.status) };
+  }
+  return Object.assign({ ok: true }, data);
+}
+
+function setKeepAwake(on) {
+  keepAwake = !!on;
+  if (keepAwake && nodeProcess) {
+    if (sleepBlockerId == null || !powerSaveBlocker.isStarted(sleepBlockerId)) {
+      sleepBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+      appendMainLog('[Node] keeping this PC awake while the node runs');
+    }
+  } else if (sleepBlockerId != null && powerSaveBlocker.isStarted(sleepBlockerId)) {
+    powerSaveBlocker.stop(sleepBlockerId);
+    sleepBlockerId = null;
+  }
 }
 
 function seedsRoot() {
@@ -219,8 +253,10 @@ async function killGoldogramOrphans() {
 
 async function stopTrackedNode() {
   const child = nodeProcess;
+  intentionalStop = true;
   nodeProcess = null;
   await killChild(child);
+  setKeepAwake(keepAwake);
   if (minerProcess) {
     const m = minerProcess;
     minerProcess = null;
@@ -407,8 +443,12 @@ async function startFullNode(opts = {}) {
     miningThreads,
     gateway,
     gatewayPort,
+    p2pPublicAddress,
+    keepAwake: keepAwakeOpt,
   } = opts;
-  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort };
+  if (typeof keepAwakeOpt === 'boolean') keepAwake = keepAwakeOpt;
+  lastNodeStartOpts = { datadir, seeds, validatorAddress, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort, p2pPublicAddress, keepAwake };
+  lastCoreError = '';
   await stopTrackedNode();
   await killGoldogramOrphans();
   const binaryPath = getBinaryPath('goldogram-core');
@@ -429,9 +469,7 @@ async function startFullNode(opts = {}) {
   const ksPath = defaultKeystorePath(resolvedDir);
   const ksAddrs = listKeystoreAddresses(ksPath);
   const hasKeystore = ksAddrs.length > 0;
-  const vAddr = (validatorAddress && String(validatorAddress).trim())
-    || (ksAddrs[0] ? String(ksAddrs[0]) : '')
-    || '';
+  const vAddr = (validatorAddress && String(validatorAddress).trim()) || '';
   const fw = syncFirewall({
     p2pPort: p2pPort(),
     gateway: !!gateway,
@@ -443,19 +481,28 @@ async function startFullNode(opts = {}) {
     validatorAddress: vAddr,
     mine,
     rewardAddress,
-    enableValidator: !!enableValidator || !!vAddr,
+    enableValidator: !!enableValidator && !!vAddr,
     hasKeystore,
     p2pPort: p2pPort(),
     gateway: !!gateway,
     gatewayPort: gatewayPort || 18433,
+    p2pPublicAddress,
   });
+  if (gateway && !args.includes('--gateway')) {
+    const error = 'Gateway not started: set a reward address or validator address first.';
+    dashLog(error);
+    return { error };
+  }
+  const reward = rewardAddress && String(rewardAddress).trim();
+  if (reward && !args.includes('--mine')) {
+    args.push('--mine');
+  }
   if (process.env.GOLDOGRAM_UPNP === '0' || process.env.GOLDOGRAM_NO_UPNP === '1') {
     args.push('--no-upnp');
   }
   if (process.env.GOLDOGRAM_LAN === '0') {
     args.push('--no-lan');
   }
-  const reward = rewardAddress && String(rewardAddress).trim();
   console.log('[Node] spawn argv:', binaryPath, args.join(' '));
   mainWindow?.webContents.send('node-log', { type: 'stdout', line: '[Node] spawn argv: ' + args.join(' ') });
   if (hasKeystore && args.includes('--validator')) {
@@ -474,6 +521,10 @@ async function startFullNode(opts = {}) {
     GOLDOGRAM_STATUS_PORT: String(statusPort()),
     VALIDATOR_KEYSTORE_PATH: ksPath,
   };
+  const rewardForMine = rewardAddress && String(rewardAddress).trim();
+  if (rewardForMine && !mine) {
+    env.GOLDOGRAM_MINE_START_PAUSED = '1';
+  }
   if (unlockedKeystore && unlockedKeystore.password) {
     env.DILITHIUM5_KEY_ENCRYPTION_KEY = unlockedKeystore.password;
   }
@@ -481,7 +532,7 @@ async function startFullNode(opts = {}) {
   if (claimAddr) {
     env.VALIDATOR_ADDRESS = claimAddr;
   }
-  if (mine && reward) {
+  if (reward) {
     env.MINING_REWARD_ADDRESS = reward;
     const threads = Math.max(1, Math.min(16, Math.floor(Number(miningThreads) || 2)));
     env.GOLDOGRAM_MINING_THREADS = String(threads);
@@ -531,8 +582,13 @@ async function startFullNode(opts = {}) {
   child.stderr.on('data', (data) => {
     data.toString().split('\n').filter(Boolean).forEach(line => {
       mainWindow?.webContents.send('node-log', { type: 'stderr', line });
-      if (/could not acquire lock|os error 33/i.test(line)) {
+      lastCoreError = line;
+      appendMainLog(line);
+      if (/could not acquire lock|os error 33|datadir is locked/i.test(line)) {
         emitNodeStopped(1, line);
+      }
+      if (/Gateway not started|CORS_ORIGINS/i.test(line)) {
+        mainWindow?.webContents.send('node-log', { type: 'stderr', line });
       }
       if (/older chain, please update/i.test(line)) {
         dashLog('[Chain] this version belongs to an older chain, please update');
@@ -553,10 +609,22 @@ async function startFullNode(opts = {}) {
     emitNodeStopped(1, 'spawn failed: ' + err.message);
   });
   child.on('exit', (code) => {
+    const intentional = intentionalStop || nodeProcess !== child;
     if (nodeProcess === child) nodeProcess = null;
-    const failed = code !== 0 && code != null;
-    emitNodeStopped(code, failed ? `goldogram-core exited (code ${code})` : null);
+    setKeepAwake(keepAwake);
+    if (intentional) {
+      intentionalStop = false;
+      emitNodeStopped(0, null);
+      return;
+    }
+    const reason = lastCoreError || (code !== 0 && code != null ? `goldogram-core exited (code ${code})` : null);
+    emitNodeStopped(code, reason);
   });
+  intentionalStop = false;
+  setKeepAwake(keepAwake);
+  if (reward && mine) {
+    postStatus('/api/mine', { enabled: true }).catch(() => {});
+  }
   return { ok: true };
 }
 
@@ -575,9 +643,13 @@ ipcMain.handle('add-peer', async (_event, { peer } = {}) => {
   const added = addPeer(app.getPath('userData'), peer);
   if (!added.ok) return added;
   dashLog('Added peer ' + added.peer);
-  if (lastNodeStartOpts) {
-    const restarted = await startFullNode(lastNodeStartOpts);
-    return { ...added, restarted: !restarted.error, error: restarted.error };
+  if (nodeProcess) {
+    try {
+      const dialed = await postStatus('/api/peers/connect', { addr: added.peer });
+      return { ...added, connected: !!dialed.ok, error: dialed.error };
+    } catch (e) {
+      return { ...added, connected: false, error: e.message || String(e) };
+    }
   }
   return added;
 });
@@ -593,6 +665,18 @@ ipcMain.handle('get-node-defaults', () => ({
 ipcMain.handle('stop-node', async () => {
   await stopTrackedNode();
   return { ok: true };
+});
+ipcMain.handle('set-mining', async (_event, { enabled } = {}) => {
+  if (!nodeProcess) return { ok: false, error: 'Node is not running' };
+  try {
+    return await postStatus('/api/mine', { enabled: !!enabled });
+  } catch (e) {
+    return { ok: false, error: e.message || String(e) };
+  }
+});
+ipcMain.handle('set-keep-awake', (_event, { on } = {}) => {
+  setKeepAwake(!!on);
+  return { ok: true, on: keepAwake };
 });
 
 ipcMain.handle('start-miner', async (event, { address, apiNode }) => {
@@ -660,9 +744,9 @@ ipcMain.handle('get-status', async () => {
   try {
     const res = await fetch(statusUrl());
     const data = await res.json();
-    return { ok: true, running: true, data };
+    return { ok: true, running: !!nodeProcess, data };
   } catch {
-    return { ok: false, running: true };
+    return { ok: false, running: !!nodeProcess };
   }
 });
 

@@ -30,6 +30,10 @@ function headline(state) {
   if (mode === 'syncing') return 'Syncing…';
   if (mode === 'synced-mining' || mode === 'mining') return 'Synced — mining';
   if (mode === 'synced-off') return 'Synced — mining off';
+  if (mode === 'stopped-error') {
+    return (state && state.reason) || 'Node stopped';
+  }
+  if (mode === 'waiting') return 'Waiting for peers';
   if (mode === 'stopped' || (mode === 'idle' && state && state.reason === 'Node stopped')) {
     return 'Node stopped';
   }

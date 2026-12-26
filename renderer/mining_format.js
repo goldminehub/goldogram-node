@@ -62,6 +62,9 @@ function dashboardVisualState(input) {
       stoppedHeight: Number(input.syncStoppedHeight != null ? input.syncStoppedHeight : input.height) || 0,
     };
   }
+  if ((input && input.syncState) === 'waiting') {
+    return { mode: 'waiting', reason: 'Waiting for peers', progress: 0, hashrateText: '' };
+  }
   const syncing = (input && input.syncState) === 'syncing' || mining.state === 'syncing';
   if (syncing) {
     const total = Number(input && input.networkHeight) || 0;

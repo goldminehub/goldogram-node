@@ -83,6 +83,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
 .dash-head.mining{color:#D4AF37;}
 .dash-head.syncing{color:#e7c56a;}
 .dash-head.idle,.dash-head.isolated{color:#888;}
+.dash-head.stopped-error{color:#f87171;}
 .dash-bar{height:8px;background:#1a1a1a;border-radius:99px;overflow:hidden;}
 .dash-bar-fill{height:100%;background:#D4AF37;border-radius:99px;}
 .dash-spark{display:flex;align-items:center;gap:12px;}
@@ -125,7 +126,6 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
     <div id="setup-step-address">
       <input id="setup-address" placeholder="Paste or scan Master wallet address (Go…)" autocomplete="off" spellcheck="false" style="width:100%;background:#0d0d0d;border:1px solid #222;border-radius:8px;padding:10px 14px;color:#e8e0cc;font-size:13px;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;outline:none;box-sizing:border-box;margin-bottom:10px;"/>
       <button type="button" onclick="setupConnectByAddress()" style="width:100%;padding:12px;background:linear-gradient(135deg,#D4AF37,#A67C00);color:#000;font-weight:700;font-size:14px;border:none;border-radius:8px;cursor:pointer;margin-bottom:10px;">Connect by address</button>
-      <button type="button" onclick="showLegacyLogin()" style="width:100%;padding:10px;background:#151515;color:#888;border:1px solid #222;border-radius:8px;cursor:pointer;font-size:13px;margin-bottom:10px;">Legacy username / password</button>
     </div>
     <div id="setup-step-login" style="display:none;">
       <input id="setup-username" placeholder="Username" style="width:100%;background:#0d0d0d;border:1px solid #222;border-radius:8px;padding:10px 14px;color:#e8e0cc;font-size:14px;outline:none;box-sizing:border-box;margin-bottom:10px;"/>
@@ -363,8 +363,9 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
       <div class="config-form">
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Node URL</label>
+            <label class="form-label">Node URL (optional)</label>
             <input class="form-input" id="cfg-url" value="https://goldminequant.org" placeholder="https://goldminequant.org"/>
+            <div style="font-size:11px;color:#666;margin-top:6px;">Optional. The node syncs and mines without this URL. It is used only for wallet balance, validator nonce/submit, and the old username login.</div>
           </div>
           <div class="form-group">
             <label class="form-label">Data Directory</label>
@@ -385,7 +386,7 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
           <label class="form-label">Automatic updates</label>
           <div style="display:flex;align-items:center;gap:12px;margin-top:6px;">
             <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#ccc;cursor:pointer;">
-              <input type="checkbox" id="cfg-auto-update" checked style="accent-color:#D4AF37;"/> Enabled (default ON)
+              <input type="checkbox" id="cfg-auto-update" style="accent-color:#D4AF37;"/> Enabled (default OFF — this app has no update feed of its own)
             </label>
             <button type="button" class="btn btn-secondary" onclick="checkUpdate()" style="padding:6px 12px;font-size:12px;">Check now</button>
           </div>
@@ -410,21 +411,33 @@ body{background:#0a0a0a;color:#e8e0cc;font-family:-apple-system,BlinkMacSystemFo
             </label>
             <div style="font-size:11px;color:#666;margin-top:6px;">Off by default. When on, the node serves the phone gateway on port 18433. Phones also need that port reachable: a public address or port forward, and a reward or validator address.</div>
           </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label style="display:flex;align-items:center;gap:8px;font-size:13px;color:#ccc;cursor:pointer;">
+              <input type="checkbox" id="cfg-keep-awake" checked/>
+              Keep this PC awake while the node runs
+            </label>
+          </div>
+          <div class="form-group" style="margin-top:8px;">
+            <label class="form-label">Public P2P address (optional)</label>
+            <input class="form-input" id="cfg-p2p-public" placeholder="host:port reachable from the internet" value=""/>
+            <div style="font-size:11px;color:#666;margin-top:6px;">Use this when a router forwards a different port to this node. Peers are told this address.</div>
+          </div>
           <div id="genesis-moved-banner" style="display:none;margin-top:8px;padding:10px;border:1px solid #D4AF37;color:#e8e0cc;font-size:12px;"></div>
         </div>
         <div class="form-row">
           <div class="form-group">
-            <label class="form-label">Validator Address (optional — run as validator)</label>
-            <input class="form-input" id="cfg-validator" placeholder="Go... (leave empty to run as regular full node)" value=""/>
+            <label class="form-label">Validator Address (not active on this chain)</label>
+            <input class="form-input" id="cfg-validator" placeholder="Validators are not active on this chain" value=""/>
           </div>
           <div class="form-group">
             <label class="form-label">Validator Stake (informational)</label>
-            <input class="form-input" id="cfg-stake" value="10000" type="number" disabled title="Stake is managed on-chain via the Validator panel"/>
+            <input class="form-input" id="cfg-stake" value="" type="number" disabled title="Validators are not active on this chain"/>
           </div>
         </div>
       </div>
       <div class="controls" style="flex-wrap:wrap;gap:8px;">
         <button class="btn btn-primary" onclick="saveConfig()">Save Config</button>
+        <span id="cfg-save-msg" style="font-size:13px;margin-left:8px;"></span>
         <button class="btn btn-secondary" onclick="resetConfig()">Reset Defaults</button>
         <button class="btn btn-secondary" type="button" onclick="resyncFromCheckpoint()" id="btn-resync">Resync from checkpoint</button>
       </div>
@@ -753,7 +766,7 @@ async function addPeerFromUi() {
     addLog((res && res.error) || 'Could not add peer', 'error');
     return;
   }
-  addLog('Added peer ' + res.peer, 'success');
+  addLog('Added peer ' + res.peer + (res.connected ? ' and dialed the running node' : ''), 'success');
   const book = await window.node.getPeerBook();
   const box = document.getElementById('cfg-bootstrap');
   if (box && book && book.peers) box.value = book.peers.join('\n');
@@ -767,12 +780,16 @@ function paintNetworkStatus(d) {
   set('net-peer-height', String(best));
   set('net-inbound', d.inbound != null ? String(d.inbound) : '0');
   set('net-outbound', d.outbound != null ? String(d.outbound) : '0');
-  const upnp = d.reachable ? 'mapped' : (d.connectivity || 'not mapped');
+  const upnp = d.reachable
+    ? 'Router opened the port'
+    : 'Router did not open the port: this node can connect out but cannot be found';
   set('net-upnp', upnp);
   set('net-public', d.listen || '—');
+  if (d.p2p_port) set('net-p2p-port', d.p2p_port);
   const local = Number(d.height) || 0;
   const peer = Number(d.network_height) || 0;
-  window.__nodeAtTip = d.sync_state === 'synced' && local > 0 && (peer === 0 || local >= peer);
+  const peersNow = Number(d.peers || 0);
+  window.__nodeAtTip = peersNow > 0 && d.sync_state === 'synced' && local > 0 && (peer === 0 || local >= peer);
   const mineToggle = document.getElementById('mine-on-node');
   if (mineToggle) mineToggle.disabled = !window.__nodeAtTip;
 }
@@ -781,9 +798,7 @@ async function startNode() {
   const url = (ui('cfg-url') || {}).value;
   const datadir = (ui('cfg-datadir') || {}).value;
   const seeds = (ui('cfg-bootstrap') || {}).value;
-  const validatorAddress = ((ui('cfg-validator') || {}).value || '').trim()
-    || (ui('v1-address')?.value || '').trim()
-    || '';
+  const validatorAddress = ((ui('cfg-validator') || {}).value || '').trim();
   const validatorStake = (ui('cfg-stake') || {}).value;
   addLog('Starting Goldogram Full Node...', 'info');
   let hasKeystore = false;
@@ -805,8 +820,10 @@ async function startNode() {
   const gateway = !!document.getElementById('cfg-gateway')?.checked;
   const enableValidator = !!(validatorAddress && hasKeystore);
   const miningThreads = Math.max(1, Math.min(16, Math.floor(Number(document.getElementById('miner-threads')?.value) || 2)));
+  const keepAwake = document.getElementById('cfg-keep-awake') ? !!document.getElementById('cfg-keep-awake').checked : true;
+  const p2pPublicAddress = ((document.getElementById('cfg-p2p-public') || {}).value || '').trim();
   const res = await window.node?.start({
-    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort: 18433,
+    url, datadir, seeds, validatorAddress, validatorStake, mine, rewardAddress, enableValidator, miningThreads, gateway, gatewayPort: 18433, keepAwake, p2pPublicAddress,
   });
   if (res?.error) {
     addLog('Error: ' + res.error, 'error');
@@ -838,10 +855,7 @@ function paintNetworkHash(d) {
   if (lastNetworkHashPaint && now - lastNetworkHashPaint < 10000 && el.textContent !== '—') return;
   const mf = window.MiningFormat || {};
   let hs = null;
-  if (mf.networkHashrateHs && Array.isArray(d.pow_window)) {
-    hs = mf.networkHashrateHs(d.pow_window);
-  }
-  if (hs == null && typeof d.network_hashrate === 'number' && Number.isFinite(d.network_hashrate)) {
+  if (typeof d.network_hashrate === 'number' && Number.isFinite(d.network_hashrate)) {
     hs = d.network_hashrate;
   }
   const synced = d.sync_state === 'synced';
@@ -877,8 +891,7 @@ function paintDashVisual(childRunning, d) {
   if (ds.pushHashSample) hashSamples = ds.pushHashSample(hashSamples, localHs, now);
   const reward = (mining.reward_address || document.getElementById('miner-address')?.value || '').trim();
   let hs = null;
-  if (mf.networkHashrateHs && Array.isArray(d.pow_window)) hs = mf.networkHashrateHs(d.pow_window);
-  if (hs == null && typeof d.network_hashrate === 'number') hs = d.network_hashrate;
+  if (typeof d.network_hashrate === 'number') hs = d.network_hashrate;
   const networkText = (d.sync_state === 'synced' || hs != null)
     ? (mf.formatNetworkHashrate ? mf.formatNetworkHashrate(hs || 0) : String(hs || 0))
     : '—';
@@ -932,7 +945,10 @@ async function fetchStatusTick() {
       mStatus.textContent = 'Stopped';
       mStatus.style.color = '#555';
     }
-    dashVisualState = { mode: 'stopped', reason: 'Node stopped', progress: 0, hashrateText: '' };
+    const stopErr = window.__nodeStopError || '';
+    dashVisualState = stopErr
+      ? { mode: 'stopped-error', reason: 'Node stopped: ' + stopErr, progress: 0, hashrateText: '' }
+      : { mode: 'stopped', reason: 'Node stopped', progress: 0, hashrateText: '' };
     if (!res?.ok) {
       if (window.DashStatus) paintDashVisual(false, { mining: {}, sync_state: 'idle', height: 0 });
       return;
@@ -951,12 +967,23 @@ async function fetchStatusTick() {
   paintChainSync(d);
   refreshDiskStats();
   paintNetworkHash(d);
+  if ((d.peers || 0) === 0 && childRunning) {
+    d.sync_state = d.sync_state === 'synced' ? 'waiting' : d.sync_state;
+  }
   paintDashVisual(childRunning, d);
+  const mineBtn = document.getElementById('btn-start-miner');
+  if (mineBtn && childRunning) {
+    const miningNow = d.mining && (d.mining.active || d.mining.state === 'mining');
+    mineBtn.textContent = miningNow ? 'Stop Mining' : '▶ Start Mining';
+    mineBtn.onclick = miningNow ? stopMiner : startMiner;
+  }
 
   // Sync state + last block time (fullnode local status endpoint)
   const sync = document.getElementById('sync-state-text');
   if (sync) {
-    if (d.sync_state === 'synced') {
+    if (d.sync_state === 'waiting' || ((d.peers || 0) === 0 && d.sync_state === 'synced')) {
+      sync.innerHTML = '<span class="badge badge-yellow">Waiting for peers</span>';
+    } else if (d.sync_state === 'synced') {
       sync.innerHTML = '<span class="badge badge-green">Synced ✓</span>';
     } else if (d.sync_state === 'update_required') {
       const stoppedAt = Number(d.sync_stopped_height != null ? d.sync_stopped_height : d.height) || 0;
@@ -1110,7 +1137,8 @@ function renderPeers(list) {
     '<div class="peer-item">' +
       '<div><div class="peer-addr">' + escHtml(p.addr || '?') +
       (p.lan ? ' <span class="badge badge-green">LAN</span>' : '') + '</div>' +
-      '<div class="peer-latency">node_id: ' + escHtml(p.node_id || '?') + '</div></div>' +
+      '<div class="peer-latency">' + escHtml(p.direction || '?') + ' · ' + escHtml(p.source || (p.lan ? 'LAN' : 'peer exchange')) +
+      ' · node_id: ' + escHtml(p.node_id || '?') + '</div></div>' +
       '<div style="text-align:right;"><div class="peer-height">h=' + Number(p.height || 0).toLocaleString() + '</div>' +
       '<div class="peer-latency">' + escHtml(p.role || '?') + '</div></div>' +
     '</div>'
@@ -1337,8 +1365,22 @@ function saveConfig() {
     localStorage.setItem('gog_cfg_datadir', (ui('cfg-datadir') || {}).value || '');
     localStorage.setItem('gog_cfg_bootstrap', (ui('cfg-bootstrap') || {}).value || '');
     localStorage.setItem('gog_cfg_validator', (ui('cfg-validator') || {}).value || '');
-  } catch (_) {}
+    localStorage.setItem('gog_cfg_gateway', document.getElementById('cfg-gateway')?.checked ? '1' : '0');
+    localStorage.setItem('gog_cfg_keep_awake', document.getElementById('cfg-keep-awake')?.checked ? '1' : '0');
+    localStorage.setItem('gog_cfg_p2p_public', (document.getElementById('cfg-p2p-public') || {}).value || '');
+  } catch (e) {
+    addLog('Configuration not saved: ' + (e && e.message ? e.message : e), 'error');
+    const msg = document.getElementById('cfg-save-msg');
+    if (msg) { msg.style.color = '#f87171'; msg.textContent = 'Not saved'; }
+    return;
+  }
   addLog('Configuration saved.', 'success');
+  const msg = document.getElementById('cfg-save-msg');
+  if (msg) {
+    msg.style.color = '#4ade80';
+    msg.textContent = 'Saved';
+    setTimeout(function () { if (msg.textContent === 'Saved') msg.textContent = ''; }, 3000);
+  }
 }
 
 function resetConfig() {
@@ -1349,10 +1391,12 @@ function resetConfig() {
   setVal('cfg-datadir', '');
   setVal('cfg-bootstrap', '');
   setVal('cfg-validator', '');
-  setVal('cfg-stake', '10000');
+  setVal('cfg-stake', '');
   const auto = document.getElementById('cfg-auto-update');
-  if (auto) auto.checked = true;
-  if (window.updater && window.updater.setAutomatic) window.updater.setAutomatic(true);
+  if (auto) auto.checked = false;
+  if (window.updater && window.updater.setAutomatic) window.updater.setAutomatic(false);
+  const gw = document.getElementById('cfg-gateway');
+  if (gw) gw.checked = false;
   addLog('Configuration reset to defaults.');
 }
 
@@ -1383,9 +1427,21 @@ if (window.node) {
   window.node.onStopped((msg) => {
     setRunning(false);
     const err = msg.error || (msg.code && msg.code !== 0 ? 'goldogram-core exited (code ' + msg.code + ')' : '');
-    addLog('Node process exited (code ' + (msg.code ?? '?') + ')', msg.code === 0 ? 'info' : 'error');
-    if (err) setMiningStopped(err);
-    else setMiningStopped();
+    if (err) {
+      window.__nodeStopError = err;
+      addLog('Node stopped: ' + err, 'error');
+      dashVisualState = { mode: 'stopped-error', reason: 'Node stopped: ' + err, progress: 0, hashrateText: '' };
+      if (window.DashStatus) {
+        window.DashStatus.renderDashPanel(document.getElementById('dash-status'), {
+          state: dashVisualState, samples: hashSamples, currentText: '', networkText: '—', rows: [], today: { blocks: 0, earnedText: '0.0' }
+        });
+      }
+      setMiningStopped(err);
+    } else {
+      window.__nodeStopError = '';
+      addLog('Node stopped.', 'info');
+      setMiningStopped();
+    }
   });
   loadSysinfo();
 }
@@ -2041,13 +2097,30 @@ async function startMiner() {
   const mineToggle = ui('mine-on-node');
   if (mineToggle) mineToggle.checked = true;
   localStorage.setItem('gog_address', address);
-  addMinerLog('⛏️ Starting full node with --mine --reward-address ' + address.slice(0, 14) + '...');
-  const res = await startNode();
+  if (!window.__nodeAtTip) {
+    addMinerLog('Mining stays off until this node has a peer and is at the tip.');
+    if (mineToggle) mineToggle.checked = false;
+    return;
+  }
+  addMinerLog('Starting mining');
+  let res;
+  if (window.__nodeRunning) {
+    res = await window.node.setMining(true);
+    if (res && res.error) {
+      res = await startNode();
+      if (!res?.error) res = await window.node.setMining(true);
+    }
+  } else {
+    res = await startNode();
+    if (!res?.error) res = await window.node.setMining(true);
+  }
   if (res?.error) {
     setMiningStopped(res.error);
     return;
   }
   minerRunning = true;
+  const btnStartNow = ui('btn-start-miner');
+  if (btnStartNow) btnStartNow.textContent = 'Stop Mining';
   const mStatus = ui('miner-stat-status');
   if (mStatus) {
     mStatus.textContent = 'Starting';
@@ -2065,13 +2138,15 @@ async function startMiner() {
 async function stopMiner() {
   const mineToggle = document.getElementById('mine-on-node');
   if (mineToggle) mineToggle.checked = false;
-  addMinerLog('⏹ Restarting node without mining');
-  const res = await startNode();
+  addMinerLog('Stopping mining');
+  const res = await window.node.setMining(false);
   if (res?.error) {
     setMiningStopped(res.error);
     return;
   }
   minerRunning = false;
+  const btnStartNow = ui('btn-start-miner');
+  if (btnStartNow) btnStartNow.textContent = '▶ Start Mining';
   const mStatus = ui('miner-stat-status');
   if (mStatus) {
     mStatus.textContent = 'Stopped';
@@ -2228,6 +2303,9 @@ window.addEventListener('DOMContentLoaded', () => {
     const d = localStorage.getItem('gog_cfg_datadir');
     const b = localStorage.getItem('gog_cfg_bootstrap');
     const v = localStorage.getItem('gog_cfg_validator');
+    const gwSaved = localStorage.getItem('gog_cfg_gateway');
+    const awakeSaved = localStorage.getItem('gog_cfg_keep_awake');
+    const pubSaved = localStorage.getItem('gog_cfg_p2p_public');
     const urlEl = ui('cfg-url');
     const dirEl = ui('cfg-datadir');
     const bootEl = ui('cfg-bootstrap');
@@ -2236,6 +2314,12 @@ window.addEventListener('DOMContentLoaded', () => {
     if (d != null && dirEl) dirEl.value = d;
     if (b && bootEl) bootEl.value = b;
     if (v != null && valEl) valEl.value = v;
+    const gwEl = document.getElementById('cfg-gateway');
+    if (gwEl) gwEl.checked = gwSaved === '1';
+    const awakeEl = document.getElementById('cfg-keep-awake');
+    if (awakeEl && awakeSaved != null) awakeEl.checked = awakeSaved !== '0';
+    const pubEl = document.getElementById('cfg-p2p-public');
+    if (pubEl && pubSaved != null) pubEl.value = pubSaved;
   } catch (_) {}
   if (typeof loadSysinfo === 'function') loadSysinfo();
   else if (window.node && window.node.getSysinfo) {
@@ -2243,6 +2327,16 @@ window.addEventListener('DOMContentLoaded', () => {
       if (!info) return;
       const av = document.getElementById('sys-app-version');
       if (av) av.textContent = info.appVersion || '—';
+    });
+  }
+  if (window.node && window.node.getNodeDefaults) {
+    window.node.getNodeDefaults().then(function (d) {
+      if (d && d.p2pPort) {
+        const el = document.getElementById('net-p2p-port');
+        if (el) el.textContent = String(d.p2pPort);
+        const cfg = document.getElementById('cfg-peers');
+        if (cfg) cfg.value = String(d.p2pPort);
+      }
     });
   }
   setInterval(function () { refreshUpdateStatus(); }, 60000);
