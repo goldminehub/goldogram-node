@@ -519,6 +519,7 @@ async function startFullNode(opts = {}) {
     API_NODES: DEFAULT_API_NODES,
     GOLDOGRAM_DATADIR: resolvedDir,
     GOLDOGRAM_STATUS_PORT: String(statusPort()),
+    GOLDOGRAM_DESKTOP: "1",
     VALIDATOR_KEYSTORE_PATH: ksPath,
   };
   const rewardForMine = rewardAddress && String(rewardAddress).trim();
