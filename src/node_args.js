@@ -51,6 +51,12 @@ function buildNodeArgs({
       if (Number.isInteger(gPort) && gPort > 0 && gPort < 65536) {
         args.push('--gateway-port', String(gPort));
       }
+      const pub = p2pPublicAddress && String(p2pPublicAddress).trim();
+      if (pub && pub.includes(':')) {
+        const host = pub.slice(0, pub.lastIndexOf(':'));
+        const g = Number.isInteger(gPort) && gPort > 0 ? gPort : 18433;
+        args.push('--public-address', host + ':' + g);
+      }
     }
   }
   const pub = p2pPublicAddress && String(p2pPublicAddress).trim();
