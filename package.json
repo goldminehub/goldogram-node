@@ -1,6 +1,6 @@
 {
   "name": "goldogram-node-relaunch",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "description": "Goldogram Node Relaunch",
   "author": "Goldogram <support@goldminequant.org>",
   "main": "src/main.js",
