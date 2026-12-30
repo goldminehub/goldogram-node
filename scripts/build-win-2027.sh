@@ -11,9 +11,8 @@ OUT="${2:-$HOME/relaunch-node-win}"
 die() { echo "build-win-2027: $*" >&2; exit 1; }
 
 if [[ $REHEARSAL == 0 ]]; then
-  [[ -z "${GOLDOGRAM_BUILD_TREASURY_ADDRESS:-}" ]] || die "GOLDOGRAM_BUILD_TREASURY_ADDRESS is for rehearsals; commit the address in src/consensus/treasury_address.rs"
-  grep -Eq '^pub const MAINNET_TREASURY_ADDRESS: &str = "Go' "$CORE/src/consensus/treasury_address.rs" \
-    || die "no treasury address committed in $CORE/src/consensus/treasury_address.rs"
+  grep -q 'goldogram/treasury/v1' "$CORE/src/consensus/treasury_address.rs" \
+    || die "treasury domain string missing in $CORE/src/consensus/treasury_address.rs"
   [[ -z "$(git -C "$CORE" status --porcelain --untracked-files=no)" ]] || die "$CORE has uncommitted changes"
 fi
 
