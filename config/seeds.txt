@@ -1,5 +1,5 @@
-# P2P seeds, one host:port per line.
-# This file can be replaced without a rebuild when it is copied next to the
-# installed resources as seeds.txt.
-# Canonical listener port is 18333. A line with no port uses 18333.
+# P2P seeds for the Goldogram mainnet that started on 1 January 2027.
+# One host:port per line. This file can be replaced without a rebuild:
+# edit seeds.txt in the installed resources folder.
+# A line with no port uses 18333.
 87.255.81.125:8333

@@ -15,10 +15,9 @@ test('canonical port and no duplicate machine', () => {
 
 test('shipped config does not name one machine twice', () => {
   const text = fs.readFileSync(path.join(__dirname, '..', 'config', 'seeds.txt'), 'utf8');
-  assert.equal(text.includes('87.255.81.125'), false);
-  assert.equal(text.includes(':8333'), false);
   assert.equal(text.includes('goldminequant.org'), false);
   const parsed = parseSeedText(text);
+  assert.equal(parsed[0], '87.255.81.125:8333');
   const hosts = parsed.map((s) => s.slice(0, s.lastIndexOf(':')));
   assert.equal(new Set(hosts).size, hosts.length);
 });

@@ -4,7 +4,10 @@ const fs = require('fs');
 const path = require('path');
 const { spawnSync } = require('child_process');
 
-const LIVE_GENESIS = 'a969174bafdc430b28b5511b81b66f3bd19c3f2a2287d06d354bfffcfa4812bd';
+// Genesis of the mainnet that started on 2027-01-01 00:00 UTC.
+// It changes if GENESIS_MESSAGE in the core changes.
+const LIVE_GENESIS = 'b50b6acfe8f3d7e1448a080ce06fcdbcc49d71248edf36d6d2162119489d44bb';
+const TRIAL_GENESIS = 'a969174bafdc430b28b5511b81b66f3bd19c3f2a2287d06d354bfffcfa4812bd';
 
 function expectedGenesis(env) {
   const e = env || process.env;
@@ -70,6 +73,7 @@ function moveAsideIfForeignGenesis({ binaryPath, datadir, env, now }) {
 
 module.exports = {
   LIVE_GENESIS,
+  TRIAL_GENESIS,
   expectedGenesis,
   datedAsideName,
   readDatadirGenesis,
